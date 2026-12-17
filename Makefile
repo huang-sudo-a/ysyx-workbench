@@ -1,5 +1,5 @@
-STUID = ysyx_22040000
-STUNAME = 张三
+STUID =  100020947
+STUNAME = 李宗翰
 
 # DO NOT modify the following code!!!
 
