@@ -21,7 +21,9 @@
 #include <regex.h>
 
 enum {
-  TK_NOTYPE = 256, TK_EQ,
+  TK_NOTYPE = 256, TK_EQ,TK_PLUS, TK_MINUS, TK_MULTIPLY, 
+  TK_DIVIDE, TK_LPAREN, TK_RPAREN, TK_NUM, TK_HEXNUM, 
+  TK_REG, TK_DEREF
 
   /* TODO: Add more token types */
 
@@ -39,6 +41,15 @@ static struct rule {
   {" +", TK_NOTYPE},    // spaces
   {"\\+", '+'},         // plus
   {"==", TK_EQ},        // equal
+  {"-", TK_MINUS},      // minus
+  {"\\*", TK_MULTIPLY}, // multiply
+  {"/", TK_DIVIDE},     // divide
+  {"\\(", TK_LPAREN},   // left parenthesis
+  {"\\)", TK_RPAREN},   // right parenthesis
+  {"0[xX][0-9a-fA-F]+", TK_HEXNUM}, // hex number
+  {"[0-9]+", TK_NUM},   // decimal number
+  {"\\$[a-zA-Z]+", TK_REG}, // register
+  {"\\*", TK_DEREF},    // dereference
 };
 
 #define NR_REGEX ARRLEN(rules)
@@ -95,6 +106,54 @@ static bool make_token(char *e) {
          */
 
         switch (rules[i].token_type) {
+          case TK_NOTYPE: break;
+          case TK_NUM:
+            tokens[nr_token].type = TK_NUM;
+            strncpy(tokens[nr_token].str, substr_start, substr_len);
+            tokens[nr_token].str[substr_len] = '\0';
+            nr_token ++;
+            break;
+          case TK_HEXNUM:
+            tokens[nr_token].type = TK_HEXNUM;
+            strncpy(tokens[nr_token].str, substr_start, substr_len);
+            tokens[nr_token].str[substr_len] = '\0';
+            nr_token ++;
+            break;
+          case TK_REG:
+            TODO();
+            break;
+          case TK_PLUS:
+            tokens[nr_token].type = TK_PLUS;
+            nr_token ++;
+            break;
+          case TK_MINUS:
+            tokens[nr_token].type = TK_MINUS;
+            nr_token ++;
+            break;
+          case TK_MULTIPLY:
+            tokens[nr_token].type = TK_MULTIPLY;
+            nr_token ++;
+            break;
+          case TK_DIVIDE:
+            tokens[nr_token].type = TK_DIVIDE;
+            nr_token ++;
+            break;
+          case TK_EQ:
+            tokens[nr_token].type = TK_EQ;
+            nr_token ++;
+            break;
+          case TK_LPAREN:
+            tokens[nr_token].type = TK_LPAREN;
+            nr_token ++;
+            break;
+          case TK_RPAREN: 
+            tokens[nr_token].type = TK_RPAREN;
+              nr_token ++;
+              break;
+          case TK_DEREF:
+            tokens[nr_token].type = TK_DEREF;
+            nr_token ++;
+            break;
           default: TODO();
         }
 
@@ -117,9 +176,6 @@ word_t expr(char *e, bool *success) {
     *success = false;
     return 0;
   }
-
-  /* TODO: Insert codes to evaluate the expression. */
   TODO();
-
   return 0;
 }

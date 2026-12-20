@@ -43,13 +43,44 @@ static char* rl_gets() {
 }
 
 static int cmd_c(char *args) {
+  Log("Continuing execution...");
   cpu_exec(-1);
   return 0;
 }
 
 
 static int cmd_q(char *args) {
+  Log("Exiting NEMU...");
   return -1;
+}
+
+static int cmd_si(char *args) {
+  int n = 1;
+  if (args != NULL) {
+    sscanf(args, "%d", &n);
+  }
+  Log("Stepping %d instruction(s)...", n);
+  cpu_exec(n);
+  return 0;
+}
+
+static int cmd_info(char *args) {
+  if (args == NULL) {
+    printf("Usage: info r|w\n");
+    return 0;
+  }
+
+  if (strcmp(args, "r") == 0) {
+    isa_reg_display();
+  }
+  else if (strcmp(args, "w") == 0) {
+    printf("print watchpoint information\ntodo");
+    //print_wp_list();
+  }
+  else {
+    printf("Unknown argument '%s'\n", args);
+  }
+  return 0;
 }
 
 static int cmd_help(char *args);
@@ -62,7 +93,8 @@ static struct {
   { "help", "Display information about all supported commands", cmd_help },
   { "c", "Continue the execution of the program", cmd_c },
   { "q", "Exit NEMU", cmd_q },
-
+  { "si", "Step through the program for N instructions and pause", cmd_si },
+  { "info", "Display the register state or watchpoint information", cmd_info },
   /* TODO: Add more commands */
 
 };
