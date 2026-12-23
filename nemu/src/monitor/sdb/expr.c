@@ -14,7 +14,7 @@
 ***************************************************************************************/
 
 #include <isa.h>
-
+#include <memory/vaddr.h>
 /* We use the POSIX regex functions to process regular expressions.
  * Type 'man regex' for more information about POSIX regex functions.
  */
@@ -23,7 +23,7 @@
 enum {
   TK_NOTYPE = 256, TK_EQ,TK_PLUS, TK_MINUS, TK_MULTIPLY, 
   TK_DIVIDE, TK_LPAREN, TK_RPAREN, TK_NUM, TK_HEXNUM, 
-  TK_REG, TK_DEREF
+  TK_REG, TK_DEREF,TK_NE,
 
   /* TODO: Add more token types */
 
@@ -39,7 +39,7 @@ static struct rule {
    */
 
   {" +", TK_NOTYPE},    // spaces
-  {"\\+", '+'},         // plus
+  {"\\+", TK_PLUS},         // plus
   {"==", TK_EQ},        // equal
   {"-", TK_MINUS},      // minus
   {"\\*", TK_MULTIPLY}, // multiply
@@ -48,8 +48,10 @@ static struct rule {
   {"\\)", TK_RPAREN},   // right parenthesis
   {"0[xX][0-9a-fA-F]+", TK_HEXNUM}, // hex number
   {"[0-9]+", TK_NUM},   // decimal number
-  {"\\$[a-zA-Z]+", TK_REG}, // register
+  {"\\$[a-zA-Z][a-zA-Z0-9]*", TK_REG}, // register
+  {"\\$[0-9]+", TK_REG}, // register
   {"\\*", TK_DEREF},    // dereference
+  {"\\!=", TK_NE}, // not equal
 };
 
 #define NR_REGEX ARRLEN(rules)
@@ -120,7 +122,11 @@ static bool make_token(char *e) {
             nr_token ++;
             break;
           case TK_REG:
-            TODO();
+            printf("Register token: %.*s\n", substr_len, substr_start);
+            tokens[nr_token].type = TK_REG;
+            strncpy(tokens[nr_token].str, substr_start, substr_len);
+            tokens[nr_token].str[substr_len] = '\0';
+            nr_token ++;
             break;
           case TK_PLUS:
             tokens[nr_token].type = TK_PLUS;
@@ -131,7 +137,12 @@ static bool make_token(char *e) {
             nr_token ++;
             break;
           case TK_MULTIPLY:
-            tokens[nr_token].type = TK_MULTIPLY;
+            if (nr_token == 0 || (tokens[nr_token - 1].type != TK_NUM && tokens[nr_token - 1].type != TK_HEXNUM && tokens[nr_token - 1].type != TK_REG && tokens[nr_token - 1].type != TK_RPAREN)) {
+              tokens[nr_token].type = TK_DEREF;
+              printf("Dereference token: %.*s\n", substr_len, substr_start);
+            } else {
+              tokens[nr_token].type = TK_MULTIPLY;
+            }
             nr_token ++;
             break;
           case TK_DIVIDE:
@@ -150,11 +161,14 @@ static bool make_token(char *e) {
             tokens[nr_token].type = TK_RPAREN;
               nr_token ++;
               break;
-          case TK_DEREF:
-            tokens[nr_token].type = TK_DEREF;
-            nr_token ++;
-            break;
-          default: TODO();
+          // case TK_DEREF:
+          //   tokens[nr_token].type = TK_DEREF;
+          //   strncpy(tokens[nr_token].str, substr_start, substr_len);
+          //   tokens[nr_token].str[substr_len] = '\0';
+          //   nr_token ++;
+          //   break;
+          default: 
+            printf("error: unknown token %s\n", tokens[nr_token].str);
         }
 
         break;
@@ -170,12 +184,145 @@ static bool make_token(char *e) {
   return true;
 }
 
+bool check_parentheses(int p, int q){
+  if(tokens[p].type != TK_LPAREN || tokens[q].type != TK_RPAREN){
+    return false;
+  }
+  int count = 0;
+  for(int i = p + 1; i < q; i++){
+    if(tokens[i].type == TK_LPAREN){
+      count++;
+    }
+    else if(tokens[i].type == TK_RPAREN){
+      if(count == 0){
+        return false;
+      }
+      count--;
+    }
+  }
+  return count == 0;
+}
+
+int find_main_operator(int p, int q, bool *success){
+  int op = -1;
+  int min_priority = 100;
+  int count = 0;
+  for(int i = p; i <= q; i++){
+    if(tokens[i].type == TK_LPAREN){
+      count++;
+    }
+    else if(tokens[i].type == TK_RPAREN){
+      count--;
+    }
+    else if(count == 0){
+      int priority = -1;
+      switch(tokens[i].type){
+        case TK_PLUS:
+        case TK_MINUS:
+          priority = 1;
+          break;
+        case TK_MULTIPLY:
+        case TK_DIVIDE:
+          priority = 2;
+          break;
+        case TK_EQ:
+          priority = 0;
+          break;
+        default:
+          Log("Unknown operator: %s\n", tokens[i].str);
+          *success = false;
+          return 0;
+      }
+      if(priority != -1 && priority <= min_priority){
+        min_priority = priority;
+        op = i;
+      }
+    }
+  }
+  return op;
+}
+
+int eval(int p, int q, bool *success){
+  if(p > q){
+    printf("p=%d, q=%d\n", p, q);
+    *success = false;
+    Log("Bad expression\n");
+    return 0;
+  }
+  else if(p == q){
+    if(tokens[p].type == TK_NUM){
+      return atoi(tokens[p].str);
+    }
+    else if(tokens[p].type == TK_HEXNUM){
+      return strtol(tokens[p].str, NULL, 16);
+    }
+    else if(tokens[p].type == TK_REG){
+      bool success;
+      int val = (int)isa_reg_str2val(tokens[p].str, &success);
+      //make sure the type is valid
+      if(!success){
+        printf("Bad register name: %s\n", tokens[p].str);
+        return 0;
+      }
+      return val;
+    }
+    else{
+      Log("Bad expression\n");
+      *success = false;
+      return 0;
+    }
+  }
+  else if(check_parentheses(p, q) == true){
+    return eval(p + 1, q - 1, success);
+  }else if(tokens[p].type == TK_DEREF){
+      bool success;
+      int addr = eval(p + 1, q, &success);
+      p+=2;
+      if(!success){
+        Log("Bad address: %s\n", tokens[p].str);
+        return 0;
+      }
+      return (int)vaddr_read(addr, 4);
+    }
+  else{
+    int op = find_main_operator(p, q, success);
+    if (success == NULL || !*success) {
+      Log("Bad expression\n");
+      return 0;
+    }    
+    int val1 = eval(p, op - 1, success);
+    int val2 = eval(op + 1, q, success);
+    if(!*success){
+      return 0;
+    }
+    switch(tokens[op].type){
+      case TK_PLUS:
+        return val1 + val2;
+      case TK_MINUS:
+        return val1 - val2;
+      case TK_MULTIPLY:
+        return val1 * val2;
+      case TK_DIVIDE:
+        return val1 / val2;
+      case TK_EQ:
+        return val1 == val2;
+      case TK_NE:
+        return val1 != val2;
+      default:
+        *success = false;
+        Log("Bad expression\n");
+        return 0;
+    }
+  }
+}
+
+
+
 
 word_t expr(char *e, bool *success) {
   if (!make_token(e)) {
     *success = false;
     return 0;
   }
-  TODO();
-  return 0;
+  return eval(0, nr_token - 1, success);
 }

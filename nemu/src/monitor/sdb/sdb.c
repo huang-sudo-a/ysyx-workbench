@@ -17,6 +17,7 @@
 #include <cpu/cpu.h>
 #include <readline/readline.h>
 #include <readline/history.h>
+#include <memory/vaddr.h>
 #include "sdb.h"
 
 static int is_batch_mode = false;
@@ -63,6 +64,61 @@ static int cmd_si(char *args) {
   cpu_exec(n);
   return 0;
 }
+static int cmd_p(char *args) {
+  if (args == NULL) {
+    printf("Usage: p EXPR\n");
+    return 0;
+  }
+  bool success = true;
+  word_t result = expr(args, &success);
+  if (!success) {
+    printf("Bad expression\n");
+    return 0;
+  }
+  printf("%s = %d (0x%08x)\n", args, result, result);
+  return 0;
+}
+
+static int cmd_x(char *args) {
+  if (args == NULL) {
+    printf("Usage: x N EXPR\n");
+    return 0;
+  }
+
+  int n;
+  char *expr_str = strtok(args, " ");
+  if (expr_str == NULL) {
+    Log("number of words to examine is missing\n");
+    return 0;
+  }
+  sscanf(expr_str, "%d", &n);
+
+  char *addr_str = strtok(NULL, " ");
+  if (addr_str == NULL) {
+    Log("address expression is missing\n");
+    return 0;
+  }
+  bool success = true;
+  word_t addr = expr(addr_str, &success);
+  if (!success) {
+    Log("Bad expression\n"); 
+    return 0;
+  }
+  if(addr%4 != 0){
+    Log("Address is not aligned to 4 bytes.addr -= addr%%4;\n");
+    addr -= addr%4;
+  }
+  if(addr >= 0x80000000&&addr < 0xa0000000){
+      for(int i = 0; i < n; i++) {
+      word_t data = vaddr_read(addr + i * 4, 4);
+      printf("0x%08x: 0x%08x\n", addr + i * 4, data);
+    }
+  }else{
+    Log("Address out of range\n");
+  }
+  
+  return 0;
+}
 
 static int cmd_info(char *args) {
   if (args == NULL) {
@@ -95,6 +151,8 @@ static struct {
   { "q", "Exit NEMU", cmd_q },
   { "si", "Step through the program for N instructions and pause", cmd_si },
   { "info", "Display the register state or watchpoint information", cmd_info },
+  { "p", "Evaluate an expression EXPR and print the result", cmd_p },
+  { "x", "Examine memory: x N EXPR", cmd_x },
   /* TODO: Add more commands */
 
 };
